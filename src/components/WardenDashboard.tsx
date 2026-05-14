@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Camera, Radio, Bell, CheckCircle2, AlertCircle, Eye, Play, Pause, Calendar, User as UserIcon, LogOut, ChevronRight, Activity, Mic, Power, Shield } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { User, Report } from '../types';
-import { CCTVMonitor } from './AsramaContext';
+import { CctvModule } from './CctvModule';
 import { socket } from '../lib/socket';
 
 interface WardenProps {
@@ -523,9 +523,9 @@ export const WardenDashboard = ({ user, reports, dbStatus, onMarkReviewed, onCle
                 </div>
                 
                 <div className="relative">
-                  <CCTVMonitor isActive={!!activeCamera} label={activeCamera || (isAnyPrivacyLocked ? 'PRIVACY PROTECTED' : 'LOCKED')} />
+                  <CctvModule mode="viewer" />
                   
-                  {!activeCamera && (
+                  {isAnyPrivacyLocked && (
                     <motion.div 
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
@@ -818,7 +818,7 @@ export const WardenDashboard = ({ user, reports, dbStatus, onMarkReviewed, onCle
                       <h4 className="text-[10px] font-mono font-bold text-red-500 uppercase flex items-center gap-2">
                         <Camera className="w-3 h-3" /> Encrypted Playback
                       </h4>
-                      <CCTVMonitor isActive={true} isRecording={false} label="Recorded Event" />
+                      <CctvModule mode="viewer" />
                     </div>
 
                     <div className="bg-white/5 rounded-2xl p-6 border border-white/10 space-y-4">

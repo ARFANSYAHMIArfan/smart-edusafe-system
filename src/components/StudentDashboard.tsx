@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Camera, Mic, Radio, Shield, Send, CheckCircle2, History, AlertCircle, Info, Activity } from 'lucide-react';
+import { Camera, Mic, Radio, Shield, Send, CheckCircle2, History, AlertCircle, Info, Activity, Monitor } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { User, Report } from '../types';
 import { socket } from '../lib/socket';
+import { CctvModule } from './CctvModule';
 
 interface StudentProps {
   user: User;
@@ -13,6 +14,7 @@ interface StudentProps {
 export const StudentDashboard = ({ user, onReport, reports }: StudentProps) => {
   const [isConnected, setIsConnected] = useState(socket.connected);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [isStationMode, setIsStationMode] = useState(false);
 
   useEffect(() => {
     setIsConnected(socket.connected);
@@ -122,27 +124,83 @@ export const StudentDashboard = ({ user, onReport, reports }: StudentProps) => {
           <h2 className="text-xl md:text-2xl font-display">Student Control</h2>
           <p className="text-slate-500 font-mono text-[10px] md:text-xs">ID: {user.id}</p>
         </div>
-        <div className={`px-3 py-1.5 md:px-4 md:py-2 rounded-full font-medium flex items-center gap-2 text-xs md:text-sm transition-colors ${isConnected ? 'bg-blue-50 text-blue-600' : 'bg-amber-50 text-amber-600'}`}>
-          <Shield className={`w-3.5 h-3.5 md:w-4 h-4 ${!isConnected ? 'animate-pulse' : ''}`} />
-          <div className="flex flex-col items-start leading-none">
-            <span className="font-bold">{isConnected ? 'System Connected' : 'Sync Active'}</span>
+        <div className="flex flex-col items-end gap-2">
+          <div className={`px-3 py-1.5 md:px-4 md:py-2 rounded-full font-medium flex items-center gap-2 text-xs md:text-sm transition-colors ${isConnected ? 'bg-blue-50 text-blue-600' : 'bg-amber-50 text-amber-600'}`}>
+            <Shield className={`w-3.5 h-3.5 md:w-4 h-4 ${!isConnected ? 'animate-pulse' : ''}`} />
+            <div className="flex flex-col items-start leading-none">
+              <span className="font-bold">{isConnected ? 'System Connected' : 'Sync Active'}</span>
+              {!isConnected && (
+                <span className="text-[8px] opacity-70">Polling updates every 10s</span>
+              )}
+            </div>
             {!isConnected && (
-              <span className="text-[8px] opacity-70">Polling updates every 10s</span>
+              <button 
+                onClick={() => socket.connect()}
+                className="ml-2 bg-amber-600 text-white px-2 py-0.5 rounded text-[10px] font-bold hover:bg-amber-700 transition-colors"
+              >
+                Retry Core
+              </button>
             )}
           </div>
-          {!isConnected && (
-            <button 
-              onClick={() => socket.connect()}
-              className="ml-2 bg-amber-600 text-white px-2 py-0.5 rounded text-[10px] font-bold hover:bg-amber-700 transition-colors"
-            >
-              Retry Core
-            </button>
-          )}
+          
+          <button 
+            onClick={() => setIsStationMode(!isStationMode)}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all ${isStationMode ? 'bg-blue-600 text-white shadow-lg' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}
+          >
+            <Monitor className="w-3 h-3" />
+            {isStationMode ? 'Station Mode Active' : 'Enter Station Mode'}
+          </button>
         </div>
       </div>
 
       <AnimatePresence mode="wait">
-        {!isReporting ? (
+        {isStationMode ? (
+          <motion.div
+            key="station"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="space-y-6"
+          >
+            <div className="bg-slate-900 rounded-3xl p-8 border-4 border-blue-500/30 shadow-2xl relative overflow-hidden">
+               <div className="relative z-10 flex flex-col md:flex-row gap-8 items-center">
+                  <div className="flex-1 space-y-4">
+                     <div className="inline-flex items-center gap-2 px-3 py-1 bg-blue-500/20 text-blue-400 rounded-full border border-blue-500/30">
+                        <Activity className="w-3 h-3 animate-pulse" />
+                        <span className="text-[10px] font-bold uppercase tracking-widest font-mono">Main Console Active</span>
+                     </div>
+                     <h3 className="text-3xl font-display font-bold text-white">Main Camera Feed</h3>
+                     <p className="text-slate-400 text-sm leading-relaxed">
+                        This device is now acting as a security node. The camera feed will be streamed directly to wardens and other authorized monitors.
+                     </p>
+                     <div className="pt-4 flex gap-4">
+                        <div className="bg-white/5 p-4 rounded-2xl flex-1 flex flex-col items-center gap-2 border border-white/10">
+                           <Shield className="w-6 h-6 text-green-500" />
+                           <span className="text-[10px] text-white/40 uppercase font-mono">Secure Tunnel</span>
+                        </div>
+                        <div className="bg-white/5 p-4 rounded-2xl flex-1 flex flex-col items-center gap-2 border border-white/10">
+                           <Monitor className="w-6 h-6 text-blue-500" />
+                           <span className="text-[10px] text-white/40 uppercase font-mono">1080p Stream</span>
+                        </div>
+                     </div>
+                  </div>
+                  <div className="w-full md:w-1/2">
+                    <CctvModule mode="streamer" />
+                  </div>
+               </div>
+               {/* Background effect */}
+               <div className="absolute top-0 right-0 w-64 h-64 bg-blue-600/10 blur-[100px] pointer-events-none" />
+            </div>
+            
+            <div className="p-6 bg-blue-50 rounded-2xl border border-blue-100 flex gap-4 items-start">
+               <Info className="w-6 h-6 text-blue-600 shrink-0" />
+               <div>
+                  <p className="font-bold text-blue-900 text-sm">Station Mode Instructions</p>
+                  <p className="text-blue-800 text-xs mt-1">Keep this tab open and your laptop lid up. Ensure your camera is pointed at the dorm area. Performance is optimized for continuous monitoring.</p>
+               </div>
+            </div>
+          </motion.div>
+        ) : !isReporting ? (
           <motion.div 
             key="idle"
             initial={{ opacity: 0, scale: 0.95 }}

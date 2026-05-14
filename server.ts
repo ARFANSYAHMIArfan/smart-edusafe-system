@@ -50,13 +50,31 @@ try {
 let reports: any[] = [];
 let isCctvActive = false;
 let systemLogs: { timestamp: number; level: 'info' | 'error' | 'warn'; message: string; source: string }[] = [];
-let authorizedUsers: { id: string; role: 'student' | 'warden'; password?: string }[] = [
+let authorizedUsers: { id: string; role: 'student' | 'warden' | 'superadmin'; password?: string; name?: string }[] = [
   { id: 'S2024-001', role: 'student' },
   { id: 'S2024-002', role: 'student' },
   { id: 'S2024-003', role: 'student' },
   { id: 'BIO-STUDENT-01', role: 'student' },
-  { id: 'warden@asrama.edu', role: 'warden', password: 'admin123' }
+  { id: 'warden@asrama.edu', role: 'warden', password: 'admin123' },
+  { id: 'admin.kitabuddy.iam.proton.me', role: 'superadmin', password: '21412141', name: 'Super Admin' }
 ];
+
+async function ensureSuperAdmin() {
+  const superAdmin = authorizedUsers.find(u => u.role === 'superadmin');
+  if (superAdmin && r2) {
+    try {
+      // Check if super admin exists in R2
+      await r2.send(new GetObjectCommand({
+        Bucket: R2_BUCKET,
+        Key: `users/${superAdmin.id}.json`
+      }));
+    } catch (e) {
+      // If not found, persist it
+      console.log('[System] Persisting default superadmin to R2');
+      await persistUser(superAdmin);
+    }
+  }
+}
 let featureFlags = {
   hybridSync: true,
   cctvFailover: true,
@@ -108,7 +126,13 @@ async function loadInitialState() {
           return str ? JSON.parse(str) : null;
         });
         const loadedUsers = (await Promise.all(userPromises)).filter(u => u !== null);
-        if (loadedUsers.length > 0) authorizedUsers = loadedUsers;
+        if (loadedUsers.length > 0) {
+          // Merge loaded users with hardcoded ones to ensure superadmin isn't lost
+          const userMap = new Map();
+          authorizedUsers.forEach(u => userMap.set(u.id, u));
+          loadedUsers.forEach(u => userMap.set(u.id, u));
+          authorizedUsers = Array.from(userMap.values());
+        }
       }
     } catch (e) {
       addLog('info', 'No users found in R2 or list failed.', 'R2');
@@ -311,6 +335,7 @@ async function clearAllReports() {
 async function startServer() {
   console.log('[System] Initializing server...');
   await loadInitialState().catch(err => console.error('[Storage] Initial load background failure:', err));
+  await ensureSuperAdmin().catch(err => console.error('[System] Super admin check failed:', err));
   console.log('[System] State loaded or bypassed. Setting up Express...');
 
   const app = express();
@@ -418,6 +443,25 @@ async function startServer() {
     socket.on('clear_reports', async () => {
       await clearAllReports();
       io.emit('reports_cleared');
+    });
+
+    // --- WebRTC Signaling for CCTV ---
+    socket.on('cctv_ready', () => {
+      socket.broadcast.emit('cctv_available', { streamerId: socket.id });
+      console.log(`[CCTV] Streamer Ready: ${socket.id}`);
+    });
+
+    socket.on('cctv_join', (streamerId) => {
+      io.to(streamerId).emit('cctv_user_joined', { userId: socket.id });
+      console.log(`[CCTV] User ${socket.id} joined streamer ${streamerId}`);
+    });
+
+    socket.on('cctv_signal', ({ to, signal }) => {
+      io.to(to).emit('cctv_signal', { from: socket.id, signal });
+    });
+
+    socket.on('disconnect', () => {
+      socket.broadcast.emit('cctv_unavailable', { streamerId: socket.id });
     });
   });
 
